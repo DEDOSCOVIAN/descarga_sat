@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Acceso al SAT</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #eef2f3, #cfd9df);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background-color: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+      padding: 40px 50px;
+      width: 100%;
+      max-width: 380px;
+      text-align: center;
+    }
+    h2 {
+      margin-bottom: 25px;
+      color: #003366;
+      font-weight: 600;
+    }
+    label {
+      font-weight: 500;
+      color: #333;
+    }
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      padding: 10px;
+      margin-top: 6px;
+      margin-bottom: 18px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+      transition: all 0.2s ease-in-out;
+    }
+    input:focus {
+      border-color: #0078D7;
+      box-shadow: 0 0 4px rgba(0, 120, 215, 0.4);
+      outline: none;
+    }
+    button {
+      background-color: #0078D7;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 10px 20px;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background-color 0.3s ease;
+    }
+    button:hover {
+      background-color: #005fa3;
+    }
+    .footer {
+      margin-top: 25px;
+      font-size: 13px;
+      color: #555;
+    }
+    .footer a {
+      color: #0078D7;
+      text-decoration: none;
+    }
+    .footer a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h2>🔐 Iniciar sesión en el SAT</h2>
+    <form action="/start_session" method="post">
+      <label for="rfc">RFC:</label><br>
+      <input type="text" id="rfc" name="rfc" placeholder="Ej. BIE161018KG0" required><br>
+      <label for="ciec">CIEC:</label><br>
+      <input type="password" id="ciec" name="ciec" placeholder="Contraseña SAT" required><br>
+      <button type="submit">Entrar</button>
+    </form>
+    <div class="footer">
+      <p>Desarrollado por <a href="#">MAURICIO COVIAN</a> © 2025</p>
+    </div>
+  </div>
+</body>
+</html>

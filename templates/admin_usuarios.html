@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel de administración</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #f4f7fb;
+      padding: 30px;
+      color: #333;
+    }
+    h2 {
+      color: #003366;
+      margin-bottom: 15px;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    th, td {
+      border: 1px solid #ddd;
+      padding: 10px 12px;
+      text-align: center;
+    }
+    th {
+      background-color: #0078D7;
+      color: white;
+    }
+    tr:nth-child(even) {
+      background-color: #f9f9f9;
+    }
+    form {
+      display: inline-block;
+      margin: 3px;
+    }
+    input, select {
+      width: 90%;
+      padding: 8px;
+      margin: 6px 0;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+    button {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      color: white;
+      transition: background 0.3s;
+    }
+    button.eliminar {
+      background-color: red;
+    }
+    button.eliminar:hover {
+      background-color: #b30000;
+    }
+    button.liberar {
+      background-color: orange;
+    }
+    button.liberar:hover {
+      background-color: #cc7a00;
+    }
+    button.editar {
+      background-color: #0078D7;
+    }
+    button.editar:hover {
+      background-color: #005fa3;
+    }
+    .crear-usuario {
+      background: white;
+      margin-top: 30px;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+      width: 400px;
+    }
+  </style>
+</head>
+<body>
+  <h2>👑 Panel de Administración</h2>
+
+  <h3>Usuarios registrados</h3>
+  <table>
+    <tr>
+      <th>ID</th>
+      <th>Usuario</th>
+      <th>Plan</th>
+      <th>Activo</th>
+      <th>Dispositivo</th>
+      <th>Acciones</th>
+    </tr>
+    {% for user in usuarios %}
+    <tr>
+      <td>{{ user.id }}</td>
+      <td>{{ user.usuario }}</td>
+      <td>{{ user.plan }}</td>
+      <td>{{ 'Sí' if user.activo else 'No' }}</td>
+      <td>{{ user.dispositivo_id if user.dispositivo_id else "No registrado" }}</td>
+      <td>
+        <!-- Editar -->
+        <form action="/admin/editar_usuario" method="post">
+          <input type="hidden" name="id" value="{{ user.id }}">
+          <select name="plan">
+            <option value="BASICO" {% if user.plan == "BASICO" %}selected{% endif %}>BASICO</option>
+            <option value="PRO" {% if user.plan == "PRO" %}selected{% endif %}>PRO</option>
+            <option value="ADMIN" {% if user.plan == "ADMIN" %}selected{% endif %}>ADMIN</option>
+          </select><br>
+          <input type="password" name="nueva_contrasena" placeholder="Nueva contraseña (opcional)">
+          <button type="submit" class="editar">Guardar</button>
+        </form>
+
+        <!-- Liberar dispositivo -->
+        <form action="/admin/limpiar_dispositivo" method="post">
+          <input type="hidden" name="id" value="{{ user.id }}">
+          <button type="submit" class="liberar">Liberar equipo</button>
+        </form>
+
+        <!-- Eliminar usuario -->
+        <form action="/admin/eliminar_usuario" method="post">
+          <input type="hidden" name="id" value="{{ user.id }}">
+          <button type="submit" class="eliminar">Eliminar</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+
+  <h3>➕ Crear nuevo usuario</h3>
+  <form class="crear-usuario" action="/admin/crear_usuario" method="post">
+    <label>Usuario:</label><br>
+    <input type="text" name="usuario" required><br>
+    <label>Contraseña:</label><br>
+    <input type="password" name="contrasena" required><br>
+    <label>Plan:</label><br>
+    <select name="plan">
+      <option value="BASICO">BASICO</option>
+      <option value="PRO">PRO</option>
+      <option value="ADMIN">ADMIN</option>
+    </select><br><br>
+    <button type="submit">Crear usuario</button>
+  </form>
+</body>
+</html>

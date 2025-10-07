@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+selenium
+webdriver-manager
+jinja2
+python-multipart
+passlib[bcrypt]
+pandas
+openpyxl
+requests
+beautifulsoup4

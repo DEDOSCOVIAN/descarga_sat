@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Resolver CAPTCHA SAT</title>
+</head>
+<body style="font-family:Arial; text-align:center; margin-top:40px;">
+  <h2>Introduce el CAPTCHA del SAT</h2>
+  <img src="data:image/jpeg;base64,{{ captcha_b64 }}" alt="captcha" style="border:1px solid #999; padding:5px;"><br><br>
+  <form action="/submit_captcha" method="post">
+    <input type="hidden" name="session_id" value="{{ session_id }}">
+    <label for="captcha_text">Texto del CAPTCHA:</label><br>
+    <input type="text" name="captcha_text" required style="margin:5px;">
+    <button type="submit" style="padding:5px 15px;">Enviar</button>
+  </form>
+</body>
+</html>
