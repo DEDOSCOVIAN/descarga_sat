@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>📂 Convertir ZIP a Excel</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #eef2f3, #dce3e8);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      background-color: #0078D7;
+      color: white;
+      padding: 15px 25px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    header h1 { margin: 0; font-size: 22px; }
+    main { flex-grow: 1; padding: 40px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: white;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    }
+    th, td {
+      padding: 12px 15px;
+      border-bottom: 1px solid #ddd;
+      text-align: center;
+    }
+    th {
+      background-color: #0078D7;
+      color: white;
+    }
+    tr:hover { background: #f5f9ff; }
+    button {
+      background-color: #0078D7;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 15px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover { background: #005fa3; }
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 13px;
+      color: #555;
+      background: #f8f8f8;
+      border-top: 1px solid #ddd;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>📂 Convertir ZIP a Excel - {{ usuario }}</h1>
+  <form action="/panel" method="get">
+    <button>← Volver al Panel</button>
+  </form>
+</header>
+
+<main>
+  {% if descargas|length == 0 %}
+    <p style="text-align:center; font-size:16px; color:#666;">No tienes descargas registradas aún.</p>
+  {% else %}
+  <table>
+    <tr>
+      <th>ID</th>
+      <th>Tipo</th>
+      <th>Rango de Meses</th>
+      <th>Archivo ZIP</th>
+      <th>Acción</th>
+    </tr>
+    {% for d in descargas %}
+    <tr>
+      <td>{{ d.id }}</td>
+      <td>{{ d.tipo }}</td>
+      <td>{{ d.mes_ini }} → {{ d.mes_fin }}</td>
+      <td>{{ d.archivo_zip.split('/')[-1] }}</td>
+      <td>
+        <form action="/procesar_zip" method="post" style="margin:0;">
+          <input type="hidden" name="zip_path" value="{{ d.archivo_zip | replace('/', '\\') }}">
+          <button type="submit">📊 Convertir a Excel</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</main>
+
+<footer>
+  Desarrollado por <strong>MAURICIO COVIÁN</strong> © 2025 — Versión Beta
+</footer>
+
+</body>
+</html>

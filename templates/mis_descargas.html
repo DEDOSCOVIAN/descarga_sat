@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>📦 Mis Descargas</title>
+  <style>
+    body { font-family:'Segoe UI'; background:#f7f9fc; margin:0; padding:0; }
+    header { background:#0078D7; color:white; padding:15px 25px; display:flex; justify-content:space-between; align-items:center; }
+    header h1 { margin:0; font-size:20px; }
+    table { width:90%; margin:30px auto; border-collapse:collapse; background:white; border-radius:8px; box-shadow:0 2px 6px rgba(0,0,0,0.1); }
+    th, td { padding:12px 15px; border-bottom:1px solid #ddd; text-align:center; }
+    th { background:#0078D7; color:white; }
+    tr:hover { background:#f2f8ff; }
+    a.btn, button.btn {
+      background:#0078D7;
+      color:white;
+      padding:6px 12px;
+      text-decoration:none;
+      border-radius:5px;
+      border:none;
+      cursor:pointer;
+    }
+    a.btn:hover, button.btn:hover { background:#005fa3; }
+    button.eliminar { background:#d9534f; }
+    button.eliminar:hover { background:#c9302c; }
+    .no-descargas { text-align:center; padding:40px; color:#777; font-style:italic; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>📦 Historial de Descargas - {{ usuario }}</h1>
+    <form action="/panel">
+      <button style="background:white;color:#0078D7;border:none;border-radius:5px;padding:8px 12px;cursor:pointer;">
+        ← Volver al Panel
+      </button>
+    </form>
+  </header>
+
+  <table id="tabla-descargas">
+    <tr>
+      <th>ID</th>
+      <th>Tipo</th>
+      <th>Rango de Meses</th>
+      <th>Fecha de Descarga</th>
+      <th>Acciones</th>
+    </tr>
+    {% for d in descargas %}
+    <tr id="row-{{ d.id }}">
+      <td>{{ d.id }}</td>
+      <td>{{ d.tipo }}</td>
+      <td>{{ d.mes_ini }} → {{ d.mes_fin }}</td>
+      <td>{{ d.fecha_descarga }}</td>
+      <td>
+        <!-- ✅ Corrección: prefijo dinámico para URL completa -->
+        <a class="btn" href="{{ request.url.scheme }}://{{ request.url.hostname }}:{{ request.url.port }}{{ d.archivo_zip }}" download>📥 Descargar</a>
+        <button class="btn eliminar" onclick="eliminarDescarga({{ d.id }})">🗑️ Eliminar</button>
+      </td>
+    </tr>
+    {% endfor %}
+    {% if descargas|length == 0 %}
+    <tr><td colspan="5" class="no-descargas">No hay descargas registradas aún.</td></tr>
+    {% endif %}
+  </table>
+
+  <script>
+  async function eliminarDescarga(id) {
+    if (!confirm("¿Seguro que quieres eliminar esta descarga?")) return;
+
+    const response = await fetch(`/eliminar_descarga/${id}`, { method: "POST" });
+    const data = await response.json();
+
+    if (data.ok) {
+      // Eliminar la fila visualmente
+      const row = document.getElementById(`row-${id}`);
+      if (row) row.remove();
+
+      // Si ya no hay filas, mostrar mensaje vacío
+      const tabla = document.getElementById("tabla-descargas");
+      const filasRestantes = tabla.querySelectorAll("tr[id^='row-']").length;
+      if (filasRestantes === 0) {
+        const filaVacia = document.createElement("tr");
+        filaVacia.innerHTML = `<td colspan="5" class="no-descargas">No hay descargas registradas aún.</td>`;
+        tabla.appendChild(filaVacia);
+      }
+
+      alert("✅ Descarga eliminada correctamente");
+    } else {
+      alert("⚠️ " + data.msg);
+    }
+  }
+  </script>
+</body>
+</html>

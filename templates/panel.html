@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Panel principal - Descarga SAT</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #e2ebf0, #cfd9df);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background-color: #0078D7;
+      color: white;
+      padding: 15px 25px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    header h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+
+    .logout {
+      background: white;
+      color: #0078D7;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 15px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.3s;
+    }
+
+    .logout:hover {
+      background: #e2ebf0;
+    }
+
+    main {
+      flex-grow: 1;
+      padding: 40px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 25px;
+    }
+
+    .modulo {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      width: 250px;
+      height: 140px;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+      text-decoration: none;
+      color: #003366;
+      font-weight: 600;
+      font-size: 18px;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .modulo:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 6px 15px rgba(0,0,0,0.15);
+      background: #f0f6ff;
+    }
+
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 13px;
+      color: #555;
+      background: #f8f8f8;
+      border-top: 1px solid #ddd;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Bienvenido, {{ usuario }}</h1>
+    <form action="/logout" method="get">
+      <button class="logout">Cerrar sesión</button>
+    </form>
+  </header>
+
+  <main>
+    <h2 style="width:100%; text-align:center; color:#003366;">Tus módulos</h2>
+
+    <!-- Módulo Descarga Masiva -->
+    {% if plan in ['BASICO', 'PRO', 'ADMIN'] %}
+      <a href="/descarga_masiva" class="modulo">📦 DESCARGA MASIVA</a>
+    {% endif %}
+
+    {% if plan in ['BASICO', 'PRO', 'ADMIN'] %}
+      <a href="/convertir_zip" class="modulo">📊 CONVERTIR ZIP A EXCEL</a>
+    {% endif %}
+
+    <!-- Módulo Mis Descargas -->
+    {% if plan in ['BASICO', 'PRO', 'ADMIN'] %}
+      <a href="/mis_descargas" class="modulo">📂 MIS DESCARGAS</a>
+    {% endif %}
+
+    <!-- Módulo Administración de Usuarios -->
+    {% if plan == 'ADMIN' %}
+      <a href="/admin/usuarios" class="modulo">👑 ADMINISTRAR USUARIOS</a>
+    {% endif %}
+
+    <!-- Aquí podrás agregar más módulos en el futuro -->
+  </main>
+
+  <footer>
+    Desarrollado por <strong>MAURICIO COVIÁN</strong> © 2025 — Versión Beta
+  </footer>
+
+</body>
+</html>

@@ -10,14 +10,28 @@ from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
 from webdriver_manager.chrome import ChromeDriverManager
 import uuid, time, os, glob
+from sat_scrapper import descargar_cfdis
+
 
 from users.database import init_db
 from users.models import crear_usuario
 
 init_db()
 
+from users.database import init_descargas_db
+init_descargas_db()
+
+# === Crear la app ===
 app = FastAPI()
 templates = Jinja2Templates(directory="templates")
+
+from fastapi.staticfiles import StaticFiles
+import os
+
+if not os.path.exists("descargas_sat"):
+    os.makedirs("descargas_sat")
+
+app.mount("/descargas_sat", StaticFiles(directory="descargas_sat"), name="descargas_sat")
 
 DRIVERS = {}
 SAT_LOGIN = "https://portalcfdi.facturaelectronica.sat.gob.mx/"
@@ -51,11 +65,26 @@ def start_driver():
     return driver
 
 
-# === Página principal (formulario RFC + CIEC) ===
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse("login.html", {"request": request})
+    usuario = request.cookies.get("usuario")
+    if usuario:
+        return RedirectResponse(url="/panel")
+    else:
+        return RedirectResponse(url="/login")
 
+@app.get("/descarga_masiva", response_class=HTMLResponse)
+def descarga_masiva(request: Request):
+    usuario = request.cookies.get("usuario")
+    if not usuario:
+        return RedirectResponse(url="/login")
+    return templates.TemplateResponse("descarga_masiva.html", {"request": request})
+
+@app.get("/crear_admin")
+def crear_admin():
+    from users.models import crear_usuario
+    crear_usuario("admin", "1234", "ADMIN")
+    return {"ok": True, "mensaje": "Usuario admin creado"}
 
 from users.models import validar_login
 from fastapi import Request, Form
@@ -103,21 +132,57 @@ def login_usuario(request: Request, usuario: str = Form(...), contrasena: str = 
     # === 3️⃣ Si sí tiene dispositivo, verificar coincidencia ===
     else:
         registrado = result["dispositivo_id"]
+
+        # Si la cookie no existe, generar una nueva y reemplazar el registro
         if not device_cookie:
-            return templates.TemplateResponse(
-                "login_usuario.html",
-                {"request": request, "error": "⚠️ Este equipo no está autorizado para acceder a esta cuenta."}
-            )
-        if registrado != device_cookie:
-            return templates.TemplateResponse(
-                "login_usuario.html",
-                {"request": request, "error": "🚫 Dispositivo no autorizado. Contacta al administrador."}
-            )
+            device_cookie = str(uuid.uuid4())
+            conn = get_connection()
+            cursor = conn.cursor()
+            cursor.execute("UPDATE usuarios SET dispositivo_id = ? WHERE id = ?", (device_cookie, user["id"]))
+            conn.commit()
+            conn.close()
+            print(f"⚠️ Se actualizó el dispositivo registrado (cookie faltante) para {usuario}")
+        elif registrado != device_cookie:
+            # Si la cookie cambió, simplemente reautoriza este equipo
+            device_cookie = str(uuid.uuid4())
+            conn = get_connection()
+            cursor = conn.cursor()
+            cursor.execute("UPDATE usuarios SET dispositivo_id = ? WHERE id = ?", (device_cookie, user["id"]))
+            conn.commit()
+            conn.close()
+            print(f"⚠️ Se actualizó el dispositivo registrado (cambio detectado) para {usuario}")
 
     # === 4️⃣ Login exitoso → guardar cookies ===
     response = RedirectResponse(url="/", status_code=303)
     response.set_cookie(key="usuario", value=user["usuario"], httponly=True)
     response.set_cookie(key="device_id", value=device_cookie, httponly=True)
+    return response
+
+# === Panel principal ===
+@app.get("/panel", response_class=HTMLResponse)
+def panel(request: Request):
+    usuario = request.cookies.get("usuario")
+    if not usuario:
+        return RedirectResponse(url="/login")
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT plan FROM usuarios WHERE usuario = ?", (usuario,))
+    user = cursor.fetchone()
+    conn.close()
+
+    if not user:
+        return RedirectResponse(url="/login")
+
+    plan = user["plan"]
+    return templates.TemplateResponse("panel.html", {"request": request, "usuario": usuario, "plan": plan})
+
+# === Logout ===
+@app.get("/logout")
+def logout():
+    response = RedirectResponse(url="/login")
+    response.delete_cookie("usuario")
+    response.delete_cookie("device_id")
     return response
 
 from users.database import get_connection
@@ -195,42 +260,58 @@ def admin_editar_usuario(id: int = Form(...), plan: str = Form(...), nueva_contr
     conn.close()
     return RedirectResponse(url="/admin/usuarios", status_code=303)
 
-# === Paso 1: iniciar sesión y mostrar CAPTCHA ===
+# === Paso 1: Iniciar descarga directa (según tipo elegido) ===
 @app.post("/start_session", response_class=HTMLResponse)
-def start_session(request: Request, rfc: str = Form(...), ciec: str = Form(...)):
-    session_id = str(uuid.uuid4())
+def start_session(
+    request: Request,
+    rfc: str = Form(...),
+    ciec: str = Form(...),
+    tipo: str = Form(...),
+    mes_ini: str = Form(...),
+    mes_fin: str = Form(...)
+):
+    print(f"🚀 Iniciando sesión SAT (modo background) para {rfc}")
+
     driver = start_driver()
     wait = WebDriverWait(driver, 20)
-    driver.get(SAT_LOGIN)
+    driver.get("https://portalcfdi.facturaelectronica.sat.gob.mx/")
 
+    # === Llenar RFC y CIEC ===
     try:
         rfc_input = wait.until(EC.presence_of_element_located((By.ID, "rfc")))
         pass_input = driver.find_element(By.ID, "password")
         rfc_input.send_keys(rfc)
         pass_input.send_keys(ciec)
-        print("✅ RFC y contraseña escritos correctamente.")
+        print("✅ RFC y CIEC ingresados correctamente.")
     except Exception as e:
+        print("❌ Error al cargar campos de login:", e)
         driver.quit()
-        return HTMLResponse(f"<h3>No se pudo llenar el login del SAT: {e}</h3>", status_code=500)
+        raise SystemExit
 
-    # Capturamos el captcha directamente
-    try:
-        captcha_div = wait.until(EC.presence_of_element_located((By.ID, "divCaptcha")))
-        img_tag = captcha_div.find_element(By.TAG_NAME, "img")
-        src_attr = img_tag.get_attribute("src")
+    # === Obtener imagen del captcha ===
+    captcha_img = wait.until(EC.presence_of_element_located((By.XPATH, "//img[contains(@src, 'data:image/jpeg')]")))
+    captcha_src = captcha_img.get_attribute("src")
+    captcha_b64 = captcha_src.split(",")[1]
 
-        if src_attr and src_attr.startswith("data:image"):
-            captcha_b64 = src_attr.split(",")[1]
-            print("✅ CAPTCHA encontrado y extraído.")
-        else:
-            raise Exception("El atributo 'src' no contiene base64.")
-    except Exception as e:
-        driver.quit()
-        return HTMLResponse(f"<h3>No se pudo capturar el CAPTCHA: {e}</h3>", status_code=500)
+    session_id = str(uuid.uuid4())
+    DRIVERS[session_id] = {
+        "driver": driver,
+        "wait": wait,
+        "rfc": rfc,
+        "ciec": ciec,
+        "tipo": tipo,
+        "mes_ini": mes_ini,
+        "mes_fin": mes_fin
+    }
 
-    # Guardamos driver en memoria asociado a la sesión
-    DRIVERS[session_id] = {"driver": driver, "created": time.time(), "wait": wait}
-    return templates.TemplateResponse("captcha.html", {"request": request, "captcha_b64": captcha_b64, "session_id": session_id, "rfc": rfc})
+    print("🧩 Captcha capturado, mostrando pantalla para que el usuario lo escriba.")
+    return templates.TemplateResponse("captcha.html", {
+        "request": request,
+        "captcha_b64": captcha_b64,
+        "session_id": session_id
+    })
+
+
 
 
 # === Función: descargar CFDIs en sesión autenticada ===
@@ -327,86 +408,113 @@ def descargar_cfdis_autenticado(driver, wait, fecha_ini: str, fecha_fin: str, ti
 
 # === Paso 2: validar el captcha y continuar con descarga ===
 @app.post("/submit_captcha", response_class=HTMLResponse)
-def submit_captcha(request: Request, session_id: str = Form(...), captcha_text: str = Form(...),
-                   fecha_ini: str = Form(None), fecha_fin: str = Form(None)):
+def submit_captcha(request: Request, session_id: str = Form(...), captcha_text: str = Form(...)):
     """
-    captcha_text: texto escrito por el usuario
-    fecha_ini / fecha_fin: opcionales (formulario puede enviarlas); si son None usamos valores por defecto
+    Recibe el texto del captcha, lo envía al SAT y valida el resultado.
+    Si es incorrecto, muestra un nuevo captcha.
+    Si es correcto, ejecuta la descarga en segundo plano.
     """
     info = DRIVERS.get(session_id)
     if not info:
-        return HTMLResponse("<h3>Sesión no encontrada o expirada.</h3>", status_code=400)
+        return HTMLResponse("<h3>❌ Sesión no encontrada o expirada.</h3>", status_code=400)
 
     driver = info["driver"]
-    wait = info.get("wait") or WebDriverWait(driver, 10)
+    wait = info["wait"]
 
     try:
+        # === Buscar iframe y cambiar de contexto ===
+        iframes = driver.find_elements(By.TAG_NAME, "iframe")
+        captcha_input = None
+
+        if len(iframes) > 0:
+            for frame in iframes:
+                driver.switch_to.frame(frame)
+                try:
+                    captcha_input = driver.find_element(By.ID, "userCaptcha")
+                    print("✅ Captcha encontrado dentro de un iframe (ID correcto: userCaptcha).")
+                    break
+                except:
+                    driver.switch_to.default_content()
+        else:
+            print("ℹ️ No se encontró iframe, intentando en la raíz.")
+
+        # === Escribir captcha (ID real: userCaptcha) ===
         captcha_input = wait.until(EC.presence_of_element_located((By.ID, "userCaptcha")))
         captcha_input.clear()
         captcha_input.send_keys(captcha_text)
-        # intentar click en botón Submit si existe con id 'submit'
+        print("🧩 CAPTCHA escrito correctamente en el campo 'userCaptcha'.")
+
+        # === Enviar formulario ===
         try:
-            btn = driver.find_element(By.ID, "submit")
-            driver.execute_script("arguments[0].click();", btn)
+            btn_enviar = driver.find_element(By.ID, "submit")
+        except:
+            btn_enviar = driver.find_element(By.XPATH, "//input[@type='submit']")
+        driver.execute_script("arguments[0].click();", btn_enviar)
+        print("🚀 Enviando formulario...")
+
+        # === Volver al contexto principal ===
+        driver.switch_to.default_content()
+        print("⏳ Esperando validación del CAPTCHA y redirección...")
+
+        # Esperar a que cambie la URL o reaparezca el captcha
+        try:
+            WebDriverWait(driver, 20).until(
+                EC.any_of(
+                    EC.url_contains("portalcfdi.facturaelectronica.sat.gob.mx"),
+                    EC.presence_of_element_located((By.ID, "userCaptcha"))
+                )
+            )
         except Exception:
-            # fallback: enviar ENTER desde el input
-            captcha_input.send_keys("\n")
-        print("🚀 CAPTCHA enviado al SAT.")
-        time.sleep(4)
+            print("⚠️ Tiempo de espera agotado durante la validación del captcha.")
 
-        # comprobar si estamos fuera de la página de login (heurística)
-        current_url = driver.current_url.lower()
-        still_in_login = ("login" in current_url) or driver.find_elements(By.ID, "rfc")
-        if still_in_login:
-            return HTMLResponse(f"<h3 style='text-align:center;margin-top:40px;'>❌ CAPTCHA incorrecto o fallo de inicio de sesión.</h3>")
+        # === Verificar si el captcha fue incorrecto ===
+        if "userCaptcha" in driver.page_source:
+            print("❌ CAPTCHA incorrecto o no enviado. Regenerando imagen...")
+            try:
+                captcha_img = wait.until(
+                    EC.presence_of_element_located(
+                        (By.XPATH, "//img[contains(@src, 'data:image/jpeg')]")
+                    )
+                )
+                captcha_src = captcha_img.get_attribute("src").split(",")[1]
+
+                return templates.TemplateResponse("captcha.html", {
+                    "request": request,
+                    "captcha_b64": captcha_src,
+                    "session_id": session_id,
+                    "error": "❌ CAPTCHA incorrecto o expirado. Intenta nuevamente."
+                })
+            except Exception as e:
+                print("⚠️ No se pudo regenerar captcha:", e)
+                raise Exception("No se pudo regenerar captcha.")
         else:
-            # login correcto --> procedemos a descargar
-            # fechas: si no las pasaron, usar defaults (puedes cambiarlas desde el formulario captcha si quieres)
-            if not fecha_ini:
-                fecha_ini = "01/09/2025"
-            if not fecha_fin:
-                fecha_fin = "30/09/2025"
+            print("✅ CAPTCHA correcto. Redirección completada al portal CFDI.")
 
-            # ejecuta la descarga usando el mismo driver autenticado
-            zip_path = descargar_cfdis_autenticado(driver, wait, fecha_ini, fecha_fin, timeout_secs=90)
+        # === Si llegaste aquí, el login fue exitoso ===
+        print("✅ CAPTCHA correcto, procediendo a descargar CFDIs...")
 
-        # login correcto --> procedemos a descargar
-        if not fecha_ini:
-            fecha_ini = "01/09/2025"
-        if not fecha_fin:
-            fecha_fin = "30/09/2025"
+        from sat_scrapper import descargar_cfdis
+        usuario = request.cookies.get("usuario")
+        ruta_zip = descargar_cfdis(
+            driver,
+            info["tipo"],
+            info["mes_ini"],
+            info["mes_fin"],
+            usuario  # 👈 nuevo argumento
+        )
 
-        # ejecuta la descarga usando el mismo driver autenticado
-        zip_path = descargar_cfdis_autenticado(driver, wait, fecha_ini, fecha_fin, timeout_secs=90)
-
-        # === Si se descargó un ZIP, procesarlo automáticamente a Excel ===
-        excel_path = None
-        if zip_path:
-            excel_path = procesar_zip_a_excel(zip_path)
-
-        if zip_path:
-            fname = os.path.basename(zip_path)
-            if excel_path:
-                msg = f"✅ Login, descarga y conversión a Excel completados.<br>Archivo ZIP: {fname}<br>Excel generado: resumen_cfdis.xlsx"
-            else:
-                msg = f"✅ Login y descarga completados. Archivo: {fname} (no se generó Excel)."
-        else:
-            msg = f"✅ Login correcto pero no se detectó ZIP en {DOWNLOAD_DIR}."
-
-        # devolvemos un HTML con resultado + link para limpiar sesión
-        html = f"""
-        <html>
-          <body style="font-family:Arial; text-align:center; margin-top:30px;">
-            <h3>{msg}</h3>
-            <p><a href="/cleanup/{session_id}">Cerrar sesión y cerrar navegador</a></p>
-            <p>Carpeta de descargas: <code>{DOWNLOAD_DIR}</code></p>
-          </body>
-        </html>
+        mensaje = f"""
+        <h2 style='color:green;'>✅ Descarga completada correctamente</h2>
+        <p>Archivo generado:</p>
+        <code>{ruta_zip}</code>
+        <br><br>
+        <a href="/panel">← Volver al panel</a>
         """
-        return HTMLResponse(content=html)
+        return HTMLResponse(content=mensaje)
 
     except Exception as e:
-        return HTMLResponse(f"<h3>Error al enviar CAPTCHA o en la descarga: {e}</h3>", status_code=500)
+        print("⚠️ Error al procesar CAPTCHA:", e)
+        return HTMLResponse(f"<h3>Error durante la validación del captcha: {e}</h3>", status_code=500)
 
 
 # === Limpieza: cerrar navegador de la sesión ===
@@ -511,3 +619,185 @@ def procesar_zip_a_excel(zip_path: str):
     df.to_excel(output_excel, index=False)
     print(f"✅ Excel generado: {output_excel}")
     return output_excel
+
+@app.get("/mis_descargas", response_class=HTMLResponse)
+def mis_descargas(request: Request):
+    from users.database import obtener_descargas
+    usuario = request.cookies.get("usuario")
+    if not usuario:
+        return RedirectResponse(url="/login")
+
+    descargas = obtener_descargas(usuario)
+    return templates.TemplateResponse(
+        "mis_descargas.html",
+        {"request": request, "descargas": descargas, "usuario": usuario}
+    )
+
+from fastapi.responses import JSONResponse
+
+@app.post("/eliminar_descarga/{id_descarga}")
+def eliminar_descarga(id_descarga: int, request: Request):
+    from users.database import get_connection
+    import os
+
+    usuario = request.cookies.get("usuario")
+    if not usuario:
+        return JSONResponse({"ok": False, "msg": "Sesión no válida."}, status_code=401)
+
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute("SELECT archivo_zip FROM descargas WHERE id = ? AND usuario = ?", (id_descarga, usuario))
+    registro = cursor.fetchone()
+
+    if not registro:
+        conn.close()
+        return JSONResponse({"ok": False, "msg": "Descarga no encontrada."}, status_code=404)
+
+    archivo_zip = registro["archivo_zip"]
+    ruta_absoluta = os.path.join(os.getcwd(), archivo_zip.lstrip("/"))
+    print(f"🗑️ Eliminando archivo: {ruta_absoluta}")
+
+    # Eliminar el archivo físico si existe
+    if os.path.exists(ruta_absoluta):
+        os.remove(ruta_absoluta)
+
+    # Eliminar el registro de la base
+    cursor.execute("DELETE FROM descargas WHERE id = ? AND usuario = ?", (id_descarga, usuario))
+    conn.commit()
+    conn.close()
+
+    return JSONResponse({"ok": True, "msg": "Descarga eliminada correctamente."})
+
+from fastapi.responses import FileResponse
+
+@app.get("/convertir_zip", response_class=HTMLResponse)
+def convertir_zip_panel(request: Request):
+    from users.database import obtener_descargas
+    usuario = request.cookies.get("usuario")
+    if not usuario:
+        return RedirectResponse(url="/login")
+
+    descargas = obtener_descargas(usuario)
+    return templates.TemplateResponse(
+        "convertir_zip.html",
+        {"request": request, "descargas": descargas, "usuario": usuario}
+    )
+
+@app.post("/procesar_zip")
+def procesar_zip(request: Request, zip_path: str = Form(...)):
+    import os, zipfile, xml.etree.ElementTree as ET, pandas as pd
+    from fastapi.responses import HTMLResponse, FileResponse
+
+    try:
+        # ============================================================
+        # 🔧 1. Normalizar ruta (asegurarse de que sea absoluta)
+        # ============================================================
+        base_dir = os.getcwd()
+        zip_path = zip_path.strip("\\/")
+
+        # Si viene en formato relativo (ej. \descargas_sat\admin2\archivo.zip)
+        if not os.path.isabs(zip_path):
+            zip_path = os.path.join(base_dir, zip_path)
+
+        print(f"📁 Procesando ZIP: {zip_path}")
+
+        if not os.path.exists(zip_path):
+            return HTMLResponse(f"<h3>❌ No se encontró el archivo ZIP:<br>{zip_path}</h3>", status_code=404)
+
+        # ============================================================
+        # 📦 2. Preparar carpetas de extracción y salida
+        # ============================================================
+        extract_dir = os.path.join(os.path.dirname(zip_path), "xmls_extraidos")
+        output_excel = os.path.join(os.path.dirname(zip_path), "resumen_cfdis.xlsx")
+
+        if not os.path.exists(extract_dir):
+            os.makedirs(extract_dir)
+
+        # ============================================================
+        # 🗂️ 3. Extraer XMLs del ZIP
+        # ============================================================
+        with zipfile.ZipFile(zip_path, "r") as zip_ref:
+            zip_ref.extractall(extract_dir)
+
+        print(f"✅ Archivos extraídos en: {extract_dir}")
+
+        # ============================================================
+        # 🧾 4. Leer y procesar XMLs
+        # ============================================================
+        rows = []
+        for root_dir, _, files in os.walk(extract_dir):
+            for file in files:
+                if not file.lower().endswith(".xml"):
+                    continue
+                xml_path = os.path.join(root_dir, file)
+                try:
+                    tree = ET.parse(xml_path)
+                    root = tree.getroot()
+                    ns = {"cfdi": root.tag.split("}")[0].strip("{")}
+                    comp = root.attrib
+
+                    version = comp.get("Version", "")
+                    fecha = comp.get("Fecha", "")
+                    subtotal = comp.get("SubTotal", "")
+                    total = comp.get("Total", "")
+                    tipo = comp.get("TipoDeComprobante", "")
+                    metodo = comp.get("MetodoPago", "")
+                    forma = comp.get("FormaPago", "")
+
+                    emisor = root.find("cfdi:Emisor", ns)
+                    receptor = root.find("cfdi:Receptor", ns)
+                    rfc_emisor = emisor.attrib.get("Rfc", "") if emisor is not None else ""
+                    nombre_emisor = emisor.attrib.get("Nombre", "") if emisor is not None else ""
+                    rfc_receptor = receptor.attrib.get("Rfc", "") if receptor is not None else ""
+                    nombre_receptor = receptor.attrib.get("Nombre", "") if receptor is not None else ""
+
+                    complemento = root.find("cfdi:Complemento", ns)
+                    es_pago = False
+                    if complemento is not None:
+                        for child in complemento:
+                            if "Pago" in child.tag or "Pagos" in child.tag:
+                                es_pago = True
+                                break
+
+                    rows.append({
+                        "Archivo": file,
+                        "Versión": version,
+                        "Fecha": fecha,
+                        "RFC Emisor": rfc_emisor,
+                        "Nombre Emisor": nombre_emisor,
+                        "RFC Receptor": rfc_receptor,
+                        "Nombre Receptor": nombre_receptor,
+                        "Tipo CFDI": tipo,
+                        "Método Pago": metodo,
+                        "Forma Pago": forma,
+                        "Subtotal": subtotal,
+                        "Total": total,
+                        "¿Complemento de Pago?": "Sí" if es_pago else "No"
+                    })
+
+                except Exception as e:
+                    print(f"⚠️ Error al leer {file}: {e}")
+
+        # ============================================================
+        # 📊 5. Exportar resultados a Excel
+        # ============================================================
+        if not rows:
+            return HTMLResponse("<h3>❌ No se encontraron XML válidos en el ZIP.</h3>", status_code=400)
+
+        df = pd.DataFrame(rows)
+        df.to_excel(output_excel, index=False)
+
+        print(f"✅ Archivo Excel generado: {output_excel}")
+
+        # ============================================================
+        # 📤 6. Enviar archivo al usuario
+        # ============================================================
+        return FileResponse(
+            output_excel,
+            filename=os.path.basename(output_excel),
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
+
+    except Exception as e:
+        print("⚠️ Error en procesar_zip:", e)
+        return HTMLResponse(f"<h3>Error procesando ZIP: {e}</h3>", status_code=500)

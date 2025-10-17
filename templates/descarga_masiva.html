@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>📦 Descarga Masiva - SAT</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: linear-gradient(135deg, #eef2f3, #dce3e8);
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background-color: #0078D7;
+      color: white;
+      padding: 15px 25px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+
+    header h1 {
+      font-size: 22px;
+      margin: 0;
+    }
+
+    .back {
+      background: white;
+      color: #0078D7;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 15px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.3s;
+    }
+
+    .back:hover {
+      background: #e2ebf0;
+    }
+
+    main {
+      flex-grow: 1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 40px;
+    }
+
+    .form-box {
+      background: white;
+      padding: 40px 50px;
+      border-radius: 12px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+      max-width: 500px;
+      width: 100%;
+      text-align: center;
+    }
+
+    h2 {
+      color: #003366;
+      margin-bottom: 25px;
+    }
+
+    label {
+      font-weight: 500;
+      display: block;
+      margin-top: 10px;
+      color: #333;
+    }
+
+    input[type="text"],
+    input[type="password"],
+    select,
+    input[type="month"] {
+      width: 100%;
+      padding: 10px;
+      margin-top: 6px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+
+    button {
+      margin-top: 25px;
+      background-color: #0078D7;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: 12px 25px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    button:hover {
+      background-color: #005fa3;
+    }
+
+    footer {
+      text-align: center;
+      padding: 15px;
+      font-size: 13px;
+      color: #555;
+      background: #f8f8f8;
+      border-top: 1px solid #ddd;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>📦 Descarga Masiva CFDI</h1>
+    <form action="/panel" method="get">
+      <button class="back">← Volver al Panel</button>
+    </form>
+  </header>
+
+  <main>
+    <div class="form-box">
+      <h2>Seleccione los parámetros de descarga</h2>
+      <form action="/start_session" method="post">
+        <label for="rfc">RFC:</label>
+        <input type="text" id="rfc" name="rfc" placeholder="Ej. BIE161018KG0" required>
+
+        <label for="ciec">CIEC:</label>
+        <input type="password" id="ciec" name="ciec" placeholder="Contraseña SAT" required>
+
+        <label for="tipo">Tipo de CFDI:</label>
+        <select id="tipo" name="tipo" required>
+          <option value="emitidas">Emitidas</option>
+          <option value="recibidas">Recibidas</option>
+          <option value="ambas">Ambas</option>
+        </select>
+
+        <label>Rango de meses:</label>
+        <div style="display:flex; gap:10px;">
+          <input type="month" id="mes_ini" name="mes_ini" required>
+          <input type="month" id="mes_fin" name="mes_fin" required>
+        </div>
+
+        <button type="submit">Iniciar descarga</button>
+      </form>
+    </div>
+  </main>
+
+  <footer>
+    Desarrollado por <strong>MAURICIO COVIÁN</strong> © 2025 — Versión Beta
+  </footer>
+</body>
+</html>
